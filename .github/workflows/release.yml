@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: src
-      - uses: Homebrew/actions/setup-homebrew@23156a3d9674d7f52f74f1a58979ec4d77847166
+      - uses: Homebrew/actions/setup-homebrew@8f7ee6bcc045d8ec1a9177445a0ace186f166508
       - uses: actions/download-artifact@v8
         with:
           path: dist
