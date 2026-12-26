@@ -975,7 +975,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pitupitu"
-version = "0.16.2"
+version = "0.16.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1003,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "pitupitu-herdr"
-version = "0.16.2"
+version = "0.16.3"
 dependencies = [
  "async-trait",
  "serde",
