@@ -77,7 +77,9 @@ itself is not guarded, because `esc` and `ctrl-c` must always work.
 The folder trust prompt is the one dialog the box answers itself, and
 only when `start_agent` carries `accept_trust_prompt`: Claude Code's "Yes,
 I trust this folder", Codex's "No, ask me to approve", never the option
-that switches approvals off.
+that switches approvals off. herdr takes Cline's trust question for work
+and gives up on the start (`timeout`), so there it is answered once herdr
+has given up, and the start then goes on.
 
 ## Errors
 

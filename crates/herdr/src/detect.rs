@@ -129,7 +129,8 @@ pub fn dismiss_keys(screen: &str) -> Option<Vec<&'static str>> {
 /// for permission: Claude Code's "Yes, I trust this folder" (older: "Yes,
 /// proceed"); for Codex, the option that keeps asking ("No, ask me to
 /// approve …"), never the one that switches approvals off. Options are one
-/// per line, numbered or not, the highlighted one marked `❯`, `›` or `>`.
+/// per line, numbered or not, the highlighted one marked `❯`, `›` or `>`,
+/// or, where none of those is, `●` behind a box line (Cline).
 /// `None` when the screen offers no such option.
 pub fn trust_keys(screen: &str) -> Option<Vec<&'static str>> {
     let lines: Vec<&str> = screen.lines().collect();
@@ -137,7 +138,16 @@ pub fn trust_keys(screen: &str) -> Option<Vec<&'static str>> {
         let t = l.trim_start();
         t.starts_with('❯') || t.starts_with('›') || t.starts_with('>')
     };
-    let current = lines.iter().rposition(|l| marked(l))?;
+    let dotted = |l: &str| {
+        l.trim_start()
+            .trim_start_matches(['│', '┃'])
+            .trim_start()
+            .starts_with('●')
+    };
+    let current = lines
+        .iter()
+        .rposition(|l| marked(l))
+        .or_else(|| lines.iter().rposition(|l| dotted(l)))?;
     let yes: Vec<String> = extra().trust_yes.iter().map(|p| p.to_lowercase()).collect();
     let wanted = lines.iter().rposition(|l| {
         let l = l.to_lowercase();
@@ -223,6 +233,11 @@ mod tests {
         assert_eq!(trust_keys(claude_now), Some(vec!["down", "enter"]));
         let codex = "Do you trust the contents of this directory?\n› 1. Yes, allow Codex to work in this folder without asking for approval\n  2. No, ask me to approve edits and commands\n";
         assert_eq!(trust_keys(codex), Some(vec!["down", "enter"]));
+        let cline = "◆  Do you trust the files in this folder?\n│  ● Yes, I trust this folder\n│  ○ No, exit\n│  ↑/↓ to navigate • Enter: confirm\n└\n";
+        assert_eq!(dialog(cline), Some(Dialog::Trust));
+        assert_eq!(trust_keys(cline), Some(vec!["enter"]));
+        let cline_no = "◆  Do you trust the files in this folder?\n│  ○ Yes, I trust this folder\n│  ● No, exit\n└\n";
+        assert_eq!(trust_keys(cline_no), Some(vec!["up", "enter"]));
         assert_eq!(trust_keys("nothing to choose"), None);
     }
 }
