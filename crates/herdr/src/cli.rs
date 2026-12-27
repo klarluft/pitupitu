@@ -207,7 +207,8 @@ impl HerdrCli {
     /// (and after the trust dialog, when Claude Code reloads) the status
     /// flips to idle a moment before the agent reads keys, and a prompt
     /// typed then is lost. So the visible screen must also hold still for
-    /// a while (`docs/sessions.md`).
+    /// a while (`docs/sessions.md`), and show something: Kilo Code 7.11 on a
+    /// slow machine is idle to herdr seconds before it draws anything.
     async fn settled(&self, agent: &str, deadline: std::time::Instant) -> Result<()> {
         let mut last = String::new();
         let mut since = std::time::Instant::now();
@@ -217,7 +218,7 @@ impl HerdrCli {
                     "agent", "read", agent, "--source", "visible", "--lines", "40",
                 ])
                 .await?;
-            if screen != last {
+            if screen != last || blank(&screen) {
                 last = screen;
                 since = std::time::Instant::now();
             } else if since.elapsed() >= SETTLE {
@@ -878,6 +879,28 @@ mod prompt_tests {
         .unwrap();
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         (bin, log)
+    }
+
+    #[tokio::test]
+    async fn a_screen_still_blank_has_not_settled() {
+        let (bin, log) = fake_herdr("\n   \n");
+        let cli = HerdrCli::with_binary(bin.display().to_string());
+        let screen = log.with_file_name("screen");
+        let drawn = tokio::spawn(async move {
+            tokio::time::sleep(SETTLE + Duration::from_millis(700)).await;
+            std::fs::write(screen, "Ask anything\n").unwrap();
+        });
+        let started = std::time::Instant::now();
+        cli.settled("n", started + Duration::from_secs(20))
+            .await
+            .unwrap();
+        assert!(drawn.is_finished(), "settled on a blank screen");
+        assert!(started.elapsed() >= SETTLE * 2);
+        // One that never draws is given up on at the deadline.
+        let (bin, _log) = fake_herdr("");
+        let cli = HerdrCli::with_binary(bin.display().to_string());
+        let end = std::time::Instant::now() + Duration::from_secs(1);
+        cli.settled("n", end).await.unwrap();
     }
 
     #[tokio::test]
