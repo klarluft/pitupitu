@@ -321,6 +321,30 @@ impl HerdrCli {
         self.send_keys(agent, &keys).await?;
         Ok(true)
     }
+
+    /// The same for a start herdr gave up on, when the agent has no name
+    /// yet: answered in its pane, then named. `false`, with nothing
+    /// pressed, when the pane shows no trust dialog.
+    async fn answer_trust_in_pane(&self, name: &str, pane: &PaneId) -> Result<bool> {
+        let screen = self
+            .run_text(&[
+                "pane", "read", &pane.0, "--source", "visible", "--lines", "40",
+            ])
+            .await?;
+        if crate::detect::dialog(&screen) != Some(crate::detect::Dialog::Trust) {
+            return Ok(false);
+        }
+        let Some(keys) = crate::detect::trust_keys(&screen) else {
+            return Ok(false);
+        };
+        debug!(agent = name, ?keys, "answering trust prompt in the pane");
+        let mut args = vec!["pane", "send-keys", &pane.0];
+        args.extend_from_slice(&keys);
+        // Unlike `agent send-keys`, it answers nothing.
+        self.run_text(&args).await?;
+        self.run_json(&["agent", "rename", &pane.0, name]).await?;
+        Ok(true)
+    }
 }
 
 /// Whether a transcript shows nothing, its SGR codes aside.
@@ -584,6 +608,13 @@ impl AgentHost for HerdrCli {
                         name: name.to_string(),
                         why: format!("blocked during startup:\n{}", screen.trim()),
                     });
+                }
+            }
+            // Cline's trust question reads as "working" to herdr, which then
+            // gives up on the start without registering the name.
+            Err(e) if e.code() == Some("timeout") && opts.accept_trust_prompt => {
+                if !self.answer_trust_in_pane(name, pane).await? {
+                    return Err(e);
                 }
             }
             Err(e) => return Err(e),
@@ -878,6 +909,69 @@ mod prompt_tests {
         .unwrap();
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         (bin, log)
+    }
+
+    /// `fake_herdr` whose `agent start` times out, as with Cline 3.0.77 in
+    /// a new folder; the pane shows `screen`.
+    fn herdr_that_times_out(screen: &str) -> (String, std::path::PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let (bin, log) = fake_herdr(screen);
+        let wrapper = bin.with_file_name("herdr-timeout");
+        std::fs::write(
+            &wrapper,
+            format!(
+                "#!/bin/sh\ncase \"$1 $2\" in\n\
+                 'agent start') echo \"$*\" >> '{0}'; \
+                 echo '{{\"error\":{{\"code\":\"timeout\",\"message\":\"timed out waiting for agent startup\"}},\"id\":\"1\"}}'; exit 1;;\n\
+                 'pane read') cat '{1}';;\n\
+                 'pane send-keys') echo \"$*\" >> '{0}';;\n\
+                 'agent rename') echo \"$*\" >> '{0}'; echo '{{\"id\":1,\"result\":{{}}}}';;\n\
+                 'agent wait') exec '{2}' agent get;;\n\
+                 *) exec '{2}' \"$@\";;\nesac\n",
+                log.display(),
+                log.with_file_name("screen").display(),
+                bin.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (wrapper.display().to_string(), log)
+    }
+
+    fn accepting(accept_trust_prompt: bool) -> StartOpts {
+        StartOpts {
+            accept_trust_prompt,
+            timeout: Some(Duration::from_secs(3)),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_trust_question_herdr_gave_up_on_is_answered_in_the_pane() {
+        let trust = "◆  Do you trust the files in this folder?\n│  ● Yes, I trust this folder\n│  ○ No, exit\n│  ↑/↓ to navigate • Enter: confirm\n└\n";
+        let pane = PaneId("w1:p1".into());
+
+        let (bin, log) = herdr_that_times_out(trust);
+        let started = HerdrCli::with_binary(bin)
+            .start_agent("n", "cline".parse().unwrap(), &pane, accepting(true))
+            .await;
+        let log = std::fs::read_to_string(&log).unwrap();
+        assert!(started.is_ok(), "{started:?}\n{log}");
+        assert!(log.contains("pane send-keys w1:p1 enter"), "{log}");
+        assert!(log.contains("agent rename w1:p1 n"), "{log}");
+
+        // Not told to accept it, or no trust question there: herdr's
+        // error, and nothing pressed.
+        for (screen, accept) in [(trust, false), ("still loading\n", true)] {
+            let (bin, log) = herdr_that_times_out(screen);
+            let e = HerdrCli::with_binary(bin)
+                .start_agent("n", "cline".parse().unwrap(), &pane, accepting(accept))
+                .await
+                .unwrap_err();
+            assert_eq!(e.code(), Some("timeout"), "{e}");
+            let log = std::fs::read_to_string(&log).unwrap();
+            assert!(!log.contains("send-keys"), "{log}");
+        }
     }
 
     #[tokio::test]
