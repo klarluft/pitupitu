@@ -69,7 +69,7 @@ pub struct Offer {
 /// to stderr.
 pub async fn login(url: &str, box_name: &str, offer: Offer) -> Result<Issued> {
     let base = url.trim_end_matches('/');
-    let http = reqwest::Client::new();
+    let http = crate::http_client();
     let resp = http
         .post(format!("{base}/v1/device/code"))
         .json(&serde_json::json!({ "box": box_name }))
@@ -239,7 +239,7 @@ impl std::fmt::Display for MeError {
 /// `GET /v1/me` with the box's key.
 pub async fn me(url: &str, api_key: &str) -> std::result::Result<Me, MeError> {
     let base = url.trim_end_matches('/');
-    let resp = reqwest::Client::new()
+    let resp = crate::http_client()
         .get(format!("{base}/v1/me"))
         .bearer_auth(api_key)
         .timeout(Duration::from_secs(15))

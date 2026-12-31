@@ -26,7 +26,7 @@ pub const PANE_ENV: &str = "HERDR_PANE_ID";
 /// `{"sessions": [{"key", "title", "agent", "cwd", "status", "followed", "task"}]}`.
 pub async fn list(cfg: &Config, on: Option<&str>) -> Result<Value> {
     let (url, key) = settings::endpoint_at(cfg, "/v1/sessions")?;
-    let mut req = reqwest::Client::new().get(&url).bearer_auth(key);
+    let mut req = crate::http_client().get(&url).bearer_auth(key);
     if let Some(b) = on {
         req = req.query(&[("box", b)]);
     }
@@ -51,7 +51,7 @@ pub async fn show(cfg: &Config, key: &str, on: Option<&str>) -> Result<Value> {
     if let Some(b) = on {
         asked["box"] = json!(b);
     }
-    let resp = reqwest::Client::new()
+    let resp = crate::http_client()
         .post(&url)
         .bearer_auth(api_key)
         .json(&asked)

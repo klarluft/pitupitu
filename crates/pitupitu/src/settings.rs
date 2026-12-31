@@ -148,7 +148,7 @@ pub(crate) async fn answer(resp: reqwest::Response) -> Result<Value> {
 
 pub async fn get(cfg: &Config) -> Result<Value> {
     let (url, key) = endpoint(cfg)?;
-    let resp = reqwest::Client::new()
+    let resp = crate::http_client()
         .get(&url)
         .bearer_auth(key)
         .send()
@@ -160,7 +160,7 @@ pub async fn get(cfg: &Config) -> Result<Value> {
 /// Change some settings; `null` clears one. Returns them all as they now are.
 pub async fn patch(cfg: &Config, change: Value) -> Result<Value> {
     let (url, key) = endpoint(cfg)?;
-    let resp = reqwest::Client::new()
+    let resp = crate::http_client()
         .patch(&url)
         .bearer_auth(key)
         .json(&change)
