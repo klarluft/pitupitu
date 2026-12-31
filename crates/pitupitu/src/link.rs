@@ -184,6 +184,7 @@ impl Link {
                 .parse()
                 .context("api key is not a valid header value")?,
         );
+        crate::install_tls_provider();
         let (ws, _) = tokio_tungstenite::connect_async(request)
             .await
             .with_context(|| format!("connecting to {}", self.url))?;

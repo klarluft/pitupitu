@@ -72,6 +72,7 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
 }
 
 fn client() -> Result<reqwest::Client> {
+    crate::install_tls_provider();
     reqwest::Client::builder()
         .user_agent(format!("pitupitu/{}", current()))
         .timeout(Duration::from_secs(60))

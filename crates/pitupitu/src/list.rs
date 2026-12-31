@@ -41,7 +41,7 @@ pub async fn call(
     body: Option<&Value>,
 ) -> Result<Value> {
     let (url, key) = settings::endpoint_at(cfg, path)?;
-    let mut req = reqwest::Client::new()
+    let mut req = crate::http_client()
         .request(method, &url)
         .bearer_auth(key)
         .query(query);
